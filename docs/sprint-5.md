@@ -36,7 +36,7 @@ Set-Location ..
 uvicorn backend.main:create_app --factory --host 127.0.0.1 --port 8000
 ```
 
-Only seed a demo database. The production mount is registered at API startup if frontend/dist/index.html exists. Restart the API after the first build. For hot reloading, also run `npm run dev` in frontend and visit http://localhost:5173/app/. Vite proxies /api/ to the local backend. The Docker image builds the client in a Node stage and copies only dist into the Python stage. No new database migration is required.
+Only seed a demo database. The production mount is registered at API startup if frontend/dist/index.html exists. Restart the API after the first build. For hot reloading, also run `npm run dev` in frontend and visit http://localhost:5173/app/. Vite proxies /api/ to the local backend. The Docker image builds the client in a Node stage and copies only dist into the Python stage. Sprint 5 added no migration. Apply the [Sprint 6 tenant binding](sprint-6.md) before running the current server.
 
 ## Authentication and permissions
 

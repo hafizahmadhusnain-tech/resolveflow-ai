@@ -4,6 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.db import Invoice
+from backend.observability import emit, span
 
 from .extract import extract
 from .matching import reconcile
@@ -19,7 +20,13 @@ def verify(db: Session, raw: bytes, actor: str) -> Report:
             return Report.model_validate(existing.report).model_copy(
                 update={"replayed": True}
             )
-    extracted = extract(raw)
+    with span("invoice_extraction"):
+        extracted = extract(raw)
+    emit(
+        "extraction",
+        ocr_pages=len(extracted.ocr_pages),
+        items=len(extracted.document.items),
+    )
     doc = extracted.document
     identity = f"{doc.supplier}:{doc.number}"
     with db.begin():

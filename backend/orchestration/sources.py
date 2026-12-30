@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.db import Ticket
+from backend.guard import suspicious
 from backend.invoicing.matching import reconcile
 from backend.invoicing.models import GoodsReceipt, PurchaseOrder, Supplier, Verification
 from backend.invoicing.schema import Purchase, Receipt, Report, SupplierData
@@ -34,7 +35,9 @@ def support(db: Session, key: int) -> Source:
     refs = result.analysis.orders
     order = db.get(Order, refs[0], with_for_update=True) if len(refs) == 1 else None
     reason = None
-    if (
+    if result.analysis.flagged or suspicious(ticket.subject) or suspicious(draft.reply):
+        reason = "untrusted_content"
+    elif (
         result.verification != "order_match"
         or not customer
         or not customer.verified
@@ -59,7 +62,11 @@ def support(db: Session, key: int) -> Source:
     return snapshot(
         {"ticket_id": key, "recipient": ticket.customer, "reply": draft.reply},
         {
-            "draft": result.model_dump(mode="json"),
+            # Preserve pre-hardening fingerprints for existing safe drafts.
+            "draft": result.model_dump(
+                mode="json",
+                exclude=None if result.analysis.flagged else {"analysis": {"flagged"}},
+            ),
             "delivered": str(order.delivered) if order else None,
         },
         reason,
@@ -104,7 +111,9 @@ def invoice(db: Session, key: int) -> Source:
         None,
     )
     reason = None
-    if duplicate:
+    if suspicious(doc.name):
+        reason = "untrusted_content"
+    elif duplicate:
         reason = "duplicate_invoice"
     elif (
         report.status != "matched"

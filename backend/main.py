@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg import Error as DriverError
@@ -11,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from .auth import Auth, Principal
+from .boundary import Boundary
 from .config import Settings
 from .dashboard import router as dashboard_router
 from .db import Event, Invoice, Job, Ticket, connect
@@ -34,6 +36,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine.dispose()
 
     app = FastAPI(title="ResolveFlow AI", lifespan=lifespan)
+    app.add_middleware(Boundary, settings=settings)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+        return JSONResponse({"detail": "Invalid request fields"}, 422)
 
     def session() -> Iterator[Session]:
         with Session(engine, expire_on_commit=False) as db:
@@ -52,7 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health/ready")
     def ready(db: Session = Depends(session)) -> dict[str, str]:
-        if db.scalar(text("SELECT version_num FROM alembic_version")) != "0004":
+        if db.scalar(text("SELECT version_num FROM alembic_version")) != "0005":
             raise HTTPException(503, "Migration required")
         db.execute(
             text(

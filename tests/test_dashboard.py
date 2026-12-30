@@ -1,4 +1,5 @@
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from alembic import command
@@ -30,6 +31,7 @@ def test_public_config() -> None:
             _env_file=None,
             database_url="postgresql+psycopg://localhost/test",
             auth_mode="supabase",
+            tenant_id=uuid4(),
             supabase_url="https://project.example.org",
             supabase_publishable_key=key,
         )

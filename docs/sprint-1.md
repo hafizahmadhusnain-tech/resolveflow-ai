@@ -18,11 +18,11 @@ Compose runs migrations before launching the API and worker. The named volume ke
 Open http://127.0.0.1:8000/docs and authorize with DEMO_TOKEN from .env.
 Demo grants one administrator identity. No payment, refund or external action exists.
 Use GET /me to inspect your role. GET /tickets allows support and admin. GET /invoices allows finance and admin. Each list returns up to 100 rows.
-POST /jobs/summary requires admin and an Idempotency-Key header of 1â€“100 letters, digits, underscores or hyphens. Repeating a key for the same caller returns the original job ID. Poll GET /jobs/{id} as that caller. GET /health/live checks API liveness. GET /health/ready checks revision 0004 and table access. Update the expected revision with future migrations.
+POST /jobs/summary requires admin and an Idempotency-Key header of 1â€“100 letters, digits, underscores or hyphens. Repeating a key for the same caller returns the original job ID. Poll GET /jobs/{id} as that caller. GET /health/live checks API liveness. GET /health/ready checks revision 0005 and table access. Update the expected revision with future migrations.
 
 ## Native development
 
-Use Python 3.13.17 with PostgreSQL 16 and a dedicated database. From [Sprint 2](sprint-2.md) onward, install pgvector before migrating. The current readiness check expects revision 0004. See [Sprint 3](sprint-3.md) for OCR setup and [Sprint 4](sprint-4.md) for workflow approvals and MCP.
+Use Python 3.13.17 with PostgreSQL 16 and a dedicated database. From [Sprint 2](sprint-2.md) onward, install pgvector before migrating. The current readiness check expects revision 0005. See [Sprint 3](sprint-3.md) for OCR setup and [Sprint 4](sprint-4.md) for workflow approvals and MCP.
 Add DATABASE_URL to .env as shown in .env.example with your own URL-encoded credentials. Use a direct connection. Compose sets its own internal database URL.
 
 ```powershell
@@ -38,7 +38,7 @@ For schema changes review `alembic revision --autogenerate -m description` befor
 
 ## Supabase
 
-Set AUTH_MODE=supabase, remove DEMO_TOKEN and set SUPABASE_URL to the project's HTTPS origin without a path. The client signs in through Supabase Auth and sends its access token as a Bearer credential. Use ES256 or RS256 project signing keys. The API verifies the signature via cached JWKS, issuer, authenticated audience, timestamps, UUID subject and authenticated role. Assign app_metadata.app_role through a trusted administrative process to support, finance or admin. User metadata cannot grant permissions. Refresh tokens after role changes. Existing access tokens can remain valid until expiry.
+Before migrating, set TENANT_ID to the dedicated organization UUID and assign the same app_metadata.tenant_id to authorized users. See [Sprint 6](sprint-6.md). Set AUTH_MODE=supabase, remove DEMO_TOKEN and set SUPABASE_URL to the project's HTTPS origin without a path. The client signs in through Supabase Auth and sends its access token as a Bearer credential. Use ES256 or RS256 project signing keys. The API verifies the signature via cached JWKS, issuer, authenticated audience, timestamps, UUID subject and authenticated role. Assign app_metadata.app_role through a trusted administrative process to support, finance or admin. User metadata cannot grant permissions. Refresh tokens after role changes. Existing access tokens can remain valid until expiry.
 
 The system assumes one organization. Row security is enabled without public policies on application tables. Use a dedicated application owner for migrations and server access, never expose its credentials to clients. For hosted PostgreSQL require TLS and restrict schema access. Compose always uses local PostgreSQL. Hosted quotas, idle suspension and connection limits vary. Budget connections for each process and monitor worker polling before using a free tier.
 

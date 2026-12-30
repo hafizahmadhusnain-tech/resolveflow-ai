@@ -79,17 +79,18 @@ test("demo workspace from sign in to mock execution", async ({ page }) => {
 
 test("Supabase sign-in shows only finance navigation and clears expired sessions", async ({
   page,
+  baseURL,
 }) => {
   await page.route("**/dashboard/config", (route) =>
     route.fulfill({
       json: {
         mode: "supabase",
-        origin: "https://auth.example.test/",
+        origin: new URL(baseURL!).origin,
         publishable: "sb_publishable_test",
       },
     }),
   );
-  await page.route("https://auth.example.test/**", (route) =>
+  await page.route("**/auth/v1/token**", (route) =>
     route.fulfill({
       headers: { "Access-Control-Allow-Origin": "*" },
       json: { access_token: "mock-session" },
@@ -113,7 +114,9 @@ test("Supabase sign-in shows only finance navigation and clears expired sessions
   await page.getByLabel("Email address").fill("example@example.test");
   await page.getByLabel("Password", { exact: true }).fill("mock-input");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByText("Workflow activity")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Workflow activity", exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Smart inbox" })).toHaveCount(
     0,
   );

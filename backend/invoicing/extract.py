@@ -93,7 +93,11 @@ def extract(raw: bytes) -> Extraction:
             input=raw,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            env={k: v for k, v in os.environ.items() if k.upper() in allowed},
+            env={
+                **{k: v for k, v in os.environ.items() if k.upper() in allowed},
+                "OMP_THREAD_LIMIT": "1",
+                "PYTHONNOUSERSITE": "1",
+            },
             timeout=35,
             check=False,
         )

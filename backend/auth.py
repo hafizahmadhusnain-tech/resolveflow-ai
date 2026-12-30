@@ -6,6 +6,7 @@ import jwt
 from fastapi import HTTPException, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from .boundary import Window
 from .config import Settings
 
 
@@ -18,6 +19,7 @@ class Principal:
 class Auth:
     def __init__(self, settings: Settings):
         self.settings = settings
+        self.limits = Window()
         if settings.auth_mode == "supabase":
             self.issuer = f"{settings.supabase_url}auth/v1"
             self.keys = jwt.PyJWKClient(
@@ -40,7 +42,7 @@ class Auth:
             if compare_digest(
                 token.encode(), self.settings.demo_token.get_secret_value().encode()
             ):
-                return Principal("demo", "admin")
+                return self._principal("demo", "admin")
             raise denied
         try:
             key = self.keys.get_signing_key_from_jwt(token)
@@ -60,7 +62,20 @@ class Auth:
         except (jwt.PyJWTError, ValueError, TypeError, AttributeError, OverflowError):
             raise denied from None
         metadata = claims.get("app_metadata")
-        role = metadata.get("app_role") if isinstance(metadata, dict) else None
+        if (
+            not isinstance(metadata, dict)
+            or metadata.get("tenant_id") != self.settings.workspace
+        ):
+            raise HTTPException(403, "Workspace access denied")
+        role = metadata.get("app_role")
         if role not in ("support", "finance", "admin"):
             raise HTTPException(403, "Role required")
+        return self._principal(uid, role)
+
+    def _principal(self, uid: str, role: str) -> Principal:
+        wait = self.limits.check("principal", uid, self.settings.requests_per_minute)
+        if wait:
+            raise HTTPException(
+                429, "Rate limit exceeded", headers={"Retry-After": str(wait)}
+            )
         return Principal(uid, role)

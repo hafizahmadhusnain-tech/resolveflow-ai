@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.db import Ticket
+from backend.observability import emit, span
 
 from .mail import Analysis, Mail, classify
 from .models import Customer, Draft, Order, Policy
@@ -103,13 +104,28 @@ def process(db: Session, key: str, actor: str, mail: Mail, crm: CRM) -> Result:
     existing = db.get(Draft, key)
     if existing:
         return Result.model_validate(existing)
-    analysis = classify(mail)
+    with span("classification"):
+        analysis = classify(mail)
+    emit(
+        "classification",
+        intent=analysis.intent,
+        flagged=analysis.flagged,
+        order_count=len(analysis.orders),
+    )
+    if analysis.flagged:
+        mail = Mail(
+            sender=mail.sender, subject="Manual review required", body="Quarantined"
+        )
     customer = db.get(Customer, mail.sender)
     known = bool(customer and customer.verified)
     order = verify(db, mail, analysis) if known else None
-    policy = (
-        retrieve(db, mail, analysis) if order and analysis.intent == "refund" else None
-    )
+    policy = None
+    if order and analysis.intent == "refund":
+        with span("retrieval"):
+            policy = retrieve(db, mail, analysis)
+        emit("grounding", matched=policy is not None)
+    with span("reply"):
+        reply = compose(analysis, order, policy, datetime.now(UTC).date())
     draft = Draft(
         source_key=key,
         actor=actor,
@@ -121,7 +137,7 @@ def process(db: Session, key: str, actor: str, mail: Mail, crm: CRM) -> Result:
         if known
         else "unmatched",
         policy_code=policy.code if policy else None,
-        reply=compose(analysis, order, policy, datetime.now(UTC).date()),
+        reply=reply,
     )
     db.add(draft)
     db.flush()

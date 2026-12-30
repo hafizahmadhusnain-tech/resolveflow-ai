@@ -14,6 +14,8 @@ from backend.config import Settings
 def database(monkeypatch: pytest.MonkeyPatch) -> "Iterator[Settings]":
     if not os.getenv("TEST_DATABASE_URL"):
         pytest.skip("Set TEST_DATABASE_URL to enable PostgreSQL integration")
+    monkeypatch.setenv("AUTH_MODE", "demo")
+    monkeypatch.setenv("TENANT_ID", "")
     url = make_url(os.environ["TEST_DATABASE_URL"])
     name = "rf_test_" + uuid4().hex
     root = create_engine(url, isolation_level="AUTOCOMMIT")

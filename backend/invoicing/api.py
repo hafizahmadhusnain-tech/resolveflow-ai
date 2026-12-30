@@ -1,3 +1,4 @@
+import re
 from collections.abc import AsyncGenerator, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -38,6 +39,9 @@ async def upload(request: Request) -> bytes:
                 if (
                     not isinstance(file, UploadFile)
                     or file.content_type != "application/pdf"
+                    or not re.fullmatch(
+                        r"[^/\\:\x00-\x1f]{1,150}\.pdf", file.filename or "", re.I
+                    )
                 ):
                     raise HTTPException(415, "Expected PDF file")
                 data = await file.read(MAX_BYTES + 1)

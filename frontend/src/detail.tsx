@@ -96,6 +96,14 @@ function Evidence({
         ))}
       </>
     );
+  if (data.analysis.flagged) {
+    return (
+      <p className="notice" role="alert">
+        This message contains possible instructions for the system. Automation
+        is blocked. Review the original message in the source mailbox.
+      </p>
+    );
+  }
   return (
     <>
       <Pair name="Intent">{label(data.analysis.intent)}</Pair>

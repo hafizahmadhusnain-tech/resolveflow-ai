@@ -1,6 +1,7 @@
 from typing import Literal, Self
+from uuid import UUID
 
-from pydantic import AnyHttpUrl, SecretStr, model_validator
+from pydantic import AnyHttpUrl, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
@@ -13,6 +14,9 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
     database_url: SecretStr
+    tenant_id: UUID | None = None
+    requests_per_minute: int = Field(default=240, ge=1, le=10000)
+    uploads_per_minute: int = Field(default=12, ge=1, le=1000)
     auth_mode: Literal["demo", "supabase"] = "supabase"
     demo_token: SecretStr | None = None
     gmail_access_token: SecretStr | None = None
@@ -25,10 +29,14 @@ class Settings(BaseSettings):
         if url.drivername != "postgresql+psycopg" or not url.database:
             raise ValueError("Use postgresql+psycopg and specify a database")
         if self.auth_mode == "demo":
+            if self.tenant_id is not None:
+                raise ValueError("Demo databases cannot be assigned a tenant")
             if not self.demo_token or len(self.demo_token.get_secret_value()) < 32:
                 raise ValueError(
                     "Demo requires a random token of at least 32 characters"
                 )
+        elif not self.tenant_id or not self.tenant_id.int:
+            raise ValueError("Set TENANT_ID to a nonzero organization UUID")
         elif (
             not self.supabase_url
             or self.supabase_url.scheme != "https"
@@ -36,6 +44,11 @@ class Settings(BaseSettings):
             or self.supabase_url.query
             or self.supabase_url.fragment
             or self.supabase_url.username
+            or self.supabase_url.password
         ):
             raise ValueError("Expected HTTPS Supabase project origin")
         return self
+
+    @property
+    def workspace(self) -> str:
+        return "demo" if self.auth_mode == "demo" else str(self.tenant_id)

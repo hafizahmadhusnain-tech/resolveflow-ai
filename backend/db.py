@@ -3,34 +3,57 @@ from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
+    Connection,
     DateTime,
     Engine,
     ForeignKey,
     Numeric,
     UniqueConstraint,
     create_engine,
+    event,
     func,
+    text,
 )
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from .config import Settings
 
 
 def connect(settings: Settings) -> Engine:
-    return create_engine(
+    engine = create_engine(
         settings.database_url.get_secret_value(),
         pool_pre_ping=True,
         pool_timeout=4,
         hide_parameters=True,
         connect_args={
             "connect_timeout": 4,
-            "options": "-c statement_timeout=5000 -c lock_timeout=3000",
+            "options": "-c statement_timeout=5000 -c lock_timeout=3000 -c idle_in_transaction_session_timeout=15000",
         },
     )
+
+    @event.listens_for(engine, "begin")
+    def check_workspace(conn: Connection) -> None:
+        if (
+            conn.scalar(
+                text("SELECT workspace FROM public.workspace_binding WHERE id=1")
+            )
+            != settings.workspace
+        ):
+            raise SQLAlchemyError("Database workspace mismatch")
+
+    return engine
 
 
 class Base(DeclarativeBase):
     pass
+
+
+class WorkspaceBinding(Base):
+    __tablename__ = "workspace_binding"
+    __table_args__ = (CheckConstraint("id = 1"),)
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    workspace: Mapped[str]
 
 
 class Ticket(Base):

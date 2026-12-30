@@ -1,8 +1,17 @@
 x-app: &app
   build: .
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=64m
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 128
   environment: &app_env
     DATABASE_URL: postgresql+psycopg://resolveflow:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db/resolveflow
     AUTH_MODE: ${AUTH_MODE:-supabase}
+    TENANT_ID: ${TENANT_ID:-}
+    REQUESTS_PER_MINUTE: ${REQUESTS_PER_MINUTE:-240}
+    UPLOADS_PER_MINUTE: ${UPLOADS_PER_MINUTE:-12}
     DEMO_TOKEN: ${DEMO_TOKEN:-}
     SUPABASE_URL: ${SUPABASE_URL:-}
   depends_on:

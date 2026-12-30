@@ -40,7 +40,12 @@ export type Draft = {
   reply: string;
   policy_code: string | null;
   verification: string;
-  analysis: { intent: string; orders: string[]; damaged: boolean };
+  analysis: {
+    intent: string;
+    orders: string[];
+    damaged: boolean;
+    flagged: boolean;
+  };
 };
 export type Report = {
   invoice_id: number;

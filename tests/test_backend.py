@@ -74,8 +74,13 @@ def test_health_and_auth() -> None:
 def test_jwt(role: str, path: str, code: int, override: dict) -> None:
     key = ec.generate_private_key(ec.SECP256R1())
     origin = "https://project.example.org"
+    tenant = str(uuid4())
     settings = Settings(
-        _env_file=None, database_url=URL, auth_mode="supabase", supabase_url=origin
+        _env_file=None,
+        database_url=URL,
+        auth_mode="supabase",
+        supabase_url=origin,
+        tenant_id=tenant,
     )
     claims = {
         "sub": str(uuid4()),
@@ -84,7 +89,7 @@ def test_jwt(role: str, path: str, code: int, override: dict) -> None:
         "iss": origin + "/auth/v1",
         "aud": "authenticated",
         "role": "authenticated",
-        "app_metadata": {"app_role": role},
+        "app_metadata": {"app_role": role, "tenant_id": tenant},
         "user_metadata": {"app_role": "admin"},
         **override,
     }
@@ -148,9 +153,7 @@ def test_database(database: Settings) -> None:
 
 
 def test_support_workflow(database: Settings) -> None:
-    from pydantic import SecretStr
 
-    from backend.auth import Auth, Principal
     from backend.support.api import DEMO
     from backend.support.mail import parse
     from backend.support.models import Draft, Policy
@@ -205,13 +208,30 @@ def test_support_workflow(database: Settings) -> None:
         result = process(db, "altered", "tester", parse(DEMO), MockCRM())
         assert result.policy_code is None and "pay now" not in result.reply
         assert db.scalar(select(func.count()).select_from(Draft)) == 5
+    engine.dispose()
+
+
+def test_gmail_workflow(database: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    from pydantic import SecretStr
+
+    from backend.auth import Auth, Principal
+    from backend.support.api import DEMO
+
+    tenant = uuid4()
+    monkeypatch.setenv("AUTH_MODE", "supabase")
+    monkeypatch.setenv("TENANT_ID", str(tenant))
+    command.upgrade(Config("alembic.ini"), "head")
     settings = database.model_copy(
         update={
+            "tenant_id": tenant,
             "auth_mode": "supabase",
             "supabase_url": "https://example.test/",
             "gmail_access_token": SecretStr(TOKEN),
         }
     )
+    engine = connect(settings)
+    with Session(engine) as db, db.begin():
+        seed(db)
     app = create_app(settings)
     role = "admin"
     with (

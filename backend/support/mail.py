@@ -1,6 +1,7 @@
 import base64
 import json
 import re
+import time
 from email import policy
 from email.errors import MessageError
 from email.parser import BytesParser
@@ -9,6 +10,9 @@ from typing import Literal
 
 import httpx
 from pydantic import BaseModel, Field
+
+from backend.guard import suspicious
+from backend.observability import emit, span
 
 MAX_BYTES = 512_000
 GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me/messages"
@@ -21,6 +25,7 @@ class Mail(BaseModel):
 
 
 class Analysis(BaseModel):
+    flagged: bool = False
     intent: Literal["refund", "status", "cancel", "other", "ambiguous"]
     orders: list[str]
     damaged: bool
@@ -81,6 +86,8 @@ def parse(raw: bytes) -> Mail:
 
 def classify(mail: Mail) -> Analysis:
     text = (mail.subject + " " + mail.body).lower()
+    if suspicious(text):
+        return Analysis(flagged=True, intent="ambiguous", orders=[], damaged=False)
     patterns = {
         "refund": r"\b(refunds?|return[s]?|money back|reimburse\w*)\b",
         "status": r"\b(track\w*|shipped|status|where is|delivery date)\b",
@@ -100,17 +107,48 @@ class Gmail:
         self.token = token
 
     def _read(self, path: str, params: dict[str, str]) -> dict:
+        deadline = time.monotonic() + 12
+        with span("gmail_read"):
+            for attempt in range(3):
+                try:
+                    return self._attempt(path, params, deadline)
+                except httpx.HTTPStatusError as exc:
+                    if (
+                        exc.response.status_code not in (429, 502, 503, 504)
+                        or attempt == 2
+                        or "Retry-After" in exc.response.headers
+                    ):
+                        raise
+                except (httpx.ConnectError, httpx.TimeoutException):
+                    if attempt == 2:
+                        raise
+                emit("retry", stage="gmail_read", attempt=attempt + 2)
+                time.sleep(0.2 * 2**attempt)
+        raise httpx.TimeoutException("Read deadline")
+
+    def _attempt(self, path: str, params: dict[str, str], deadline: float) -> dict:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise httpx.TimeoutException("Read deadline")
         with httpx.stream(
             "GET",
             GMAIL + path,
             params=params,
-            headers={"Authorization": "Bearer " + self.token},
-            timeout=6,
+            headers={
+                "Authorization": "Bearer " + self.token,
+                "Accept-Encoding": "identity",
+            },
+            timeout=min(4, remaining),
+            trust_env=False,
             follow_redirects=False,
         ) as response:
             response.raise_for_status()
+            if response.headers.get("content-encoding", "identity") != "identity":
+                raise ValueError
             data = bytearray()
             for chunk in response.iter_bytes():
+                if time.monotonic() > deadline:
+                    raise httpx.TimeoutException("Read deadline")
                 data.extend(chunk)
                 if len(data) > 800000:
                     raise ValueError

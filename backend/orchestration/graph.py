@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from backend.invoicing.schema import Amount, Code, Currency
+from backend.observability import emit, span
 
 from .contracts import ACTIONS, Kind, Source
 from .models import Action, Run
@@ -137,7 +138,8 @@ def advance(db: Session, run: Run, source: Source | None = None) -> State:
                 "reason": source.reason if source else None,
             }
         )
-    result = graph.invoke(payload, config, durability="sync")
+    with span("workflow"):
+        result = graph.invoke(payload, config, durability="sync")
     conn.execute(
         text("SELECT set_config('search_path',:path,true)"), {"path": previous}
     )
@@ -153,4 +155,5 @@ def advance(db: Session, run: Run, source: Source | None = None) -> State:
     ) != int(result.get("status") == "completed"):
         raise RuntimeError("Inconsistent workflow transition")
     db.add_all(staged)
+    emit("routing", kind=run.kind, status=result["status"], staged=bool(staged))
     return result
