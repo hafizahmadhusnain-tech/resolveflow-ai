@@ -252,3 +252,87 @@ def test_support_workflow(database: Settings) -> None:
         assert client.get("/support/drafts/1").status_code == 403
         assert client.post("/support/gmail/abc").status_code == 403
     engine.dispose()
+
+
+def test_invoice_api(database: Settings) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    from backend.auth import Auth, Principal
+    from backend.invoicing.demo import EXAMPLE, pdf, references
+    from backend.invoicing.provision import provision
+
+    config = Config("alembic.ini")
+    command.upgrade(config, "0002")
+    command.upgrade(config, "head")
+    engine = connect(database)
+    with Session(engine) as db, db.begin():
+        seed(db)
+        seed(db)
+        records = references()
+        records.receipts[0].accepted["BOX-24"] = 9
+        with db.begin_nested(), pytest.raises(ValueError, match="Conflicting"):
+            provision(db, records)
+    app = create_app(database)
+    endpoint = "/invoices/verify"
+    raw = pdf()
+    headers = {"Content-Type": "application/pdf"}
+    with TestClient(app) as client:
+        assert client.post(endpoint, content=raw, headers=headers).status_code == 401
+        client.headers["Authorization"] = "Bearer " + TOKEN
+        assert client.post(endpoint, content=b"bad", headers=headers).status_code == 422
+        assert (
+            client.post(endpoint, content=b"%PDF-no", headers=headers).status_code
+            == 422
+        )
+        assert client.post(endpoint, content=raw).status_code == 415
+        assert (
+            client.post(endpoint, content=b"x" * 5309000, headers=headers).status_code
+            == 413
+        )
+        assert client.get("/invoices/999/reports").status_code == 404
+
+        def submit(_: int) -> dict:
+            response = client.post(
+                endpoint, files={"file": ("bill.pdf", raw, "application/pdf")}
+            )
+            assert response.status_code == 200, response.text
+            return response.json()
+
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(submit, range(2)))
+        assert sum(row["replayed"] for row in results) == 1
+        report = results[0]
+        assert report["status"] == "matched" and report["verified_supplier"]
+        assert report["receipt_numbers"] == ["GR-101", "GR-102"]
+        invoice_id = report["invoice_id"]
+        duplicate = client.post(
+            endpoint, headers=headers, content=pdf(EXAMPLE.replace("126.00", "136.00"))
+        ).json()
+        assert (
+            duplicate["status"] == "duplicate"
+            and duplicate["duplicate_of"] == invoice_id
+        )
+        assert len(client.get(f"/invoices/{invoice_id}/reports").json()) == 2
+        assert len(client.get("/invoices").json()) == 2
+        review = client.post(
+            endpoint,
+            headers=headers,
+            content=pdf(EXAMPLE.replace("INV-7246", "INV-7247")),
+        ).json()
+        assert review["status"] == "review"
+        assert review["differences"][0]["code"] == "po_already_invoiced"
+        with patch.object(
+            Auth, "__call__", lambda self, auth: Principal("agent", "support")
+        ):
+            assert (
+                client.post(endpoint, headers=headers, content=raw).status_code == 403
+            )
+            assert client.get(f"/invoices/{invoice_id}/reports").status_code == 403
+        with patch.object(
+            Auth, "__call__", lambda self, auth: Principal("finance", "finance")
+        ):
+            assert client.get(f"/invoices/{invoice_id}/reports").status_code == 200
+    engine.dispose()
+    command.downgrade(config, "0002")
+    command.upgrade(config, "head")
+    command.check(config)

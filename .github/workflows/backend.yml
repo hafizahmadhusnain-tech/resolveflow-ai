@@ -22,6 +22,10 @@ jobs:
         with:
           python-version: "3.13.17"
       - run: python -m pip install -r requirements-backend.txt pytest==9.2.0 ruff==0.17.8 httpx==0.28.1
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr-eng
+          echo "TESSDATA_PREFIX=$(dirname /usr/share/tesseract-ocr/*/tessdata/eng.traineddata)" >> "$GITHUB_ENV"
       - run: ruff check && ruff format --check
       - run: python -m pytest -q
       - run: docker build -t resolveflow-test .

@@ -1,5 +1,9 @@
 FROM python:3.13.17-slim
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr-eng \
+    && mkdir /opt/tessdata && cp /usr/share/tesseract-ocr/*/tessdata/eng.traineddata /opt/tessdata/ \
+    && rm -rf /var/lib/apt/lists/*
+ENV TESSDATA_PREFIX=/opt/tessdata
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY requirements-backend.txt .
 RUN pip install --no-cache-dir -r requirements-backend.txt

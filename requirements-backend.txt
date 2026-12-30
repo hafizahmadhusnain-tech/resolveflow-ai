@@ -9,3 +9,5 @@ alembic==1.20.1
 PyJWT[crypto]==2.15.1
 pgvector==0.5.1
 httpx==0.28.1
+PyMuPDF==2.3
+python-multipart==0.0.37

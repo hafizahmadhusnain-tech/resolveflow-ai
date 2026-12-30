@@ -6,11 +6,14 @@ from sqlalchemy.orm import Session
 
 from .config import Settings
 from .db import Invoice, Ticket, connect
+from .invoicing.demo import references
+from .invoicing.provision import provision
 from .support.models import Customer, Order
 from .support.provision import index_catalog
 
 
 def seed(db: Session) -> None:
+    provision(db, references())
     email = "buyer@example.test"
     db.execute(
         insert(Customer).values(email=email, verified=True).on_conflict_do_nothing()

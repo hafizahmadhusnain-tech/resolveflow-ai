@@ -5,6 +5,7 @@ from dotenv import dotenv_values
 from sqlalchemy import create_engine
 
 from backend.db import Base
+from backend.invoicing import models as invoice_models  # noqa: F401
 from backend.support import models  # noqa: F401
 
 url = os.getenv("DATABASE_URL") or dotenv_values(".env").get("DATABASE_URL")

@@ -18,11 +18,11 @@ Compose runs migrations before launching the API and worker. The named volume ke
 Open http://127.0.0.1:8000/docs and authorize with DEMO_TOKEN from .env.
 Demo grants one administrator identity. No payment, refund or external action exists.
 Use GET /me to inspect your role. GET /tickets allows support and admin. GET /invoices allows finance and admin. Each list returns up to 100 rows.
-POST /jobs/summary requires admin and an Idempotency-Key header of 1â€“100 letters, digits, underscores or hyphens. Repeating a key for the same caller returns the original job ID. Poll GET /jobs/{id} as that caller. GET /health/live checks API liveness. GET /health/ready checks revision 0002 and table access. Update the expected revision with future migrations.
+POST /jobs/summary requires admin and an Idempotency-Key header of 1â€“100 letters, digits, underscores or hyphens. Repeating a key for the same caller returns the original job ID. Poll GET /jobs/{id} as that caller. GET /health/live checks API liveness. GET /health/ready checks revision 0003 and table access. Update the expected revision with future migrations.
 
 ## Native development
 
-Use Python 3.13.17 with PostgreSQL 16 and a dedicated database. From [Sprint 2](sprint-2.md) onward, install pgvector before migrating. The current readiness check expects revision 0002.
+Use Python 3.13.17 with PostgreSQL 16 and a dedicated database. From [Sprint 2](sprint-2.md) onward, install pgvector before migrating. The current readiness check expects revision 0003. See [Sprint 3](sprint-3.md) for OCR setup.
 Add DATABASE_URL to .env as shown in .env.example with your own URL-encoded credentials. Use a direct connection. Compose sets its own internal database URL.
 
 ```powershell

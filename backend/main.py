@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from .auth import Auth, Principal
 from .config import Settings
 from .db import Event, Invoice, Job, Ticket, connect
+from .invoicing.api import router as invoice_router
+from .invoicing.models import GoodsReceipt, PurchaseOrder, Supplier, Verification
 from .jobs import enqueue
 from .support.api import router
 from .support.models import Customer, Draft, Order, Policy
@@ -41,9 +43,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health/ready")
     def ready(db: Session = Depends(session)) -> dict[str, str]:
-        if db.scalar(text("SELECT version_num FROM alembic_version")) != "0002":
+        if db.scalar(text("SELECT version_num FROM alembic_version")) != "0003":
             raise HTTPException(503, "Migration required")
-        for table in (Ticket, Invoice, Job, Event, Customer, Order, Policy, Draft):
+        for table in (
+            Ticket,
+            Invoice,
+            Job,
+            Event,
+            Customer,
+            Order,
+            Policy,
+            Draft,
+            Supplier,
+            PurchaseOrder,
+            GoodsReceipt,
+            Verification,
+        ):
             db.execute(select(table).limit(0))
         return {"status": "ready"}
 
@@ -105,4 +120,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     app.include_router(router(settings, auth, session))
+    app.include_router(invoice_router(auth, session))
     return app
