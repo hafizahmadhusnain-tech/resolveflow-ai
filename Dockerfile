@@ -1,3 +1,10 @@
+FROM node:24-bookworm-slim AS dashboard
+WORKDIR /ui
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-fund --no-audit
+COPY frontend/ ./
+RUN npm run build
+
 FROM python:3.13.17-slim
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr-eng \
@@ -8,6 +15,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY requirements-backend.txt .
 RUN pip install --no-cache-dir -r requirements-backend.txt
 COPY backend backend
+COPY --from=dashboard /ui/dist frontend/dist
 COPY migrations migrations
 COPY alembic.ini .
 USER 10001

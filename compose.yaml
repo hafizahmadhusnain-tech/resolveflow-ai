@@ -33,6 +33,7 @@ services:
     environment:
       <<: *app_env
       GMAIL_ACCESS_TOKEN: ${GMAIL_ACCESS_TOKEN:-}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
     ports: ["127.0.0.1:8000:8000"]
   worker:
     <<: *app

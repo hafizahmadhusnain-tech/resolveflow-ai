@@ -8,3 +8,7 @@ __pycache__/
 .*_cache/
 .coverage
 *.log
+node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/

@@ -1,8 +1,10 @@
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from psycopg import Error as DriverError
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -10,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from .auth import Auth, Principal
 from .config import Settings
+from .dashboard import router as dashboard_router
 from .db import Event, Invoice, Job, Ticket, connect
 from .invoicing.api import router as invoice_router
 from .invoicing.models import GoodsReceipt, PurchaseOrder, Supplier, Verification
@@ -136,4 +139,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(router(settings, auth, session))
     app.include_router(invoice_router(auth, session))
     app.include_router(workflow_router(auth, session, settings.auth_mode == "demo"))
+    app.include_router(dashboard_router(auth, session, settings))
+    assets = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+    if (assets / "index.html").is_file():
+        app.mount("/app", StaticFiles(directory=assets, html=True), name="dashboard")
     return app

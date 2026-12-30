@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     demo_token: SecretStr | None = None
     gmail_access_token: SecretStr | None = None
     supabase_url: AnyHttpUrl | None = None
+    supabase_publishable_key: str | None = None
 
     @model_validator(mode="after")
     def validate_config(self) -> Self:
