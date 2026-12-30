@@ -19,4 +19,6 @@ COPY --from=dashboard /ui/dist frontend/dist
 COPY migrations migrations
 COPY alembic.ini .
 USER 10001
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=6s --start-period=45s --retries=3 CMD ["python","-c","import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.getenv('PORT','8000')+'/health/ready',timeout=5).close()"]
 CMD ["uvicorn","backend.main:create_app","--factory","--host","0.0.0.0","--port","8000","--no-access-log","--no-proxy-headers","--limit-concurrency","80","--timeout-keep-alive","5"]

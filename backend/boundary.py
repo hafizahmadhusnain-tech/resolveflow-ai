@@ -76,7 +76,7 @@ class Boundary:
                         else ""
                     )
                     headers["Content-Security-Policy"] = (
-                        f"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; connect-src 'self' {origin}"
+                        f"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; connect-src 'self' {origin}".rstrip()
                     )
             await send(message)
 

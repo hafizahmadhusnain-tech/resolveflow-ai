@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy import Date, String, and_, case, cast, func, or_, select
@@ -13,7 +14,7 @@ from .config import Settings
 from .db import Invoice, Ticket
 from .invoicing.models import Verification
 from .orchestration.models import Audit, Run
-from .orchestration.service import authorize
+from .orchestration.service import view
 from .support.models import Draft, Policy
 from .support.workflow import CATALOG
 
@@ -21,6 +22,7 @@ from .support.workflow import CATALOG
 def domains(user: Principal) -> tuple[str, ...]:
     allowed = {
         "admin": ("support", "invoice"),
+        "viewer": ("support", "invoice"),
         "finance": ("invoice",),
         "support": ("support",),
     }
@@ -45,6 +47,28 @@ def router(auth: Callable, session: Callable, settings: Settings) -> APIRouter:
             and key
             and key.startswith("sb_publishable_")
             else None,
+        }
+
+    @api.get("/history/{key}")
+    def history(
+        key: UUID, user: Principal = Depends(auth), db: Session = Depends(session)
+    ) -> dict:
+        if settings.auth_mode != "showcase":
+            raise HTTPException(404)
+        run = db.get(Run, str(key))
+        if not run or run.kind not in domains(user):
+            raise HTTPException(404)
+        events = db.scalars(
+            select(Audit).where(Audit.run_id == run.id).order_by(Audit.id)
+        )
+        return {
+            "workflow": view(run),
+            "proposal": {},
+            "executed": None,
+            "current": False,
+            "history": [
+                {"status": e.event, "actor": e.actor, "at": e.created} for e in events
+            ],
         }
 
     @api.get("/overview")
@@ -86,7 +110,8 @@ def router(auth: Callable, session: Callable, settings: Settings) -> APIRouter:
     def policies(
         user: Principal = Depends(auth), db: Session = Depends(session)
     ) -> list[dict]:
-        authorize(user, "support")
+        if "support" not in domains(user):
+            raise HTTPException(403, "Support access required")
         return [
             {"code": row.code, "body": row.body}
             for row in db.scalars(
@@ -105,8 +130,8 @@ def router(auth: Callable, session: Callable, settings: Settings) -> APIRouter:
         db: Session = Depends(session),
     ) -> dict:
         kinds = domains(user)
-        if kind in ("support", "invoice"):
-            authorize(user, kind)
+        if kind in ("support", "invoice") and kind not in kinds:
+            raise HTTPException(403, "Workspace access denied")
         if kind == "support":
             intent = Draft.analysis["intent"].as_string()
             stage = func.coalesce(

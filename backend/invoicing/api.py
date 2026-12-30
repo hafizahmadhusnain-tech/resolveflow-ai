@@ -106,9 +106,11 @@ def router(auth: Callable, session: Callable) -> APIRouter:
     @api.get("/{invoice_id}/reports")
     def reports(
         invoice_id: int,
-        user: Principal = Depends(finance),
+        user: Principal = Depends(auth),
         db: Session = Depends(session),
     ) -> list[Report]:
+        if user.role != "viewer":
+            finance(user)
         rows = db.scalars(
             select(Verification)
             .where(Verification.invoice_id == invoice_id)

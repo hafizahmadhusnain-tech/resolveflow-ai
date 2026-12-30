@@ -5,7 +5,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -36,4 +36,47 @@ jobs:
           echo "TESSDATA_PREFIX=$(dirname /usr/share/tesseract-ocr/*/tessdata/eng.traineddata)" >> "$GITHUB_ENV"
       - run: ruff check && ruff format --check
       - run: python -m pytest -q
-      - run: docker build -t resolveflow-test .
+      - name: Validate private Compose and start isolated public image
+        run: |
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          docker compose config -q
+          docker compose -p rf-smoke -f compose.showcase.yaml up --build --wait --wait-timeout 150
+      - name: Check container through Chrome
+        run: node frontend/smoke.mjs
+      - name: Remove disposable demo
+        if: always()
+        run: POSTGRES_PASSWORD="$(openssl rand -hex 24)" docker compose -p rf-smoke -f compose.showcase.yaml down -v
+
+  deploy:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/deployment' && vars.DEPLOY_SHOWCASE == 'true'
+    environment: showcase
+    concurrency: resolveflow-showcase
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      DEMO_URL: ${{ vars.DEMO_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci
+        working-directory: frontend
+      - name: Deploy verified commit and wait for its release
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          [[ "$HOOK" == https://api.render.com/deploy/*\?key=* ]]
+          [[ "$DEMO_URL" =~ ^https://[a-z0-9-]+\.onrender\.com$ ]]
+          curl -fsS --max-time 30 -X POST "$HOOK&ref=$GITHUB_SHA" -o /dev/null
+          for attempt in {1..60}; do
+            if curl -fsS --max-time 5 "$DEMO_URL/health/release" | jq -e --arg sha "$GITHUB_SHA" '.commit == $sha'; then
+              curl -fsS --max-time 10 "$DEMO_URL/health/ready"
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+      - name: Verify hosted dashboard
+        run: node frontend/smoke.mjs

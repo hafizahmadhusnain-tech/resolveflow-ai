@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: resolveflow-showcase
+    runtime: docker
+    plan: free
+    branch: feature/deployment
+    autoDeployTrigger: "off"
+    dockerCommand: python -m backend.showcase
+    healthCheckPath: /health/ready
+    envVars:
+      - key: AUTH_MODE
+        value: showcase
+      - key: DATABASE_URL
+        sync: false

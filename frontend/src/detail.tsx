@@ -128,7 +128,10 @@ function Workflow({
   act: Act;
 }) {
   const path = "/workflows/" + id;
-  const { data, error } = useData<Review>(path + "/review", session.token);
+  const showcase = session.config.mode === "showcase";
+  const { data, error } = useData<Review>(
+    showcase ? "/dashboard/history/" + id : path + "/review", session.token,
+  );
   const [confirm, setConfirm] = useState("");
   if (!data) return <Feedback error={error} />;
   const w = data.workflow;
@@ -165,7 +168,7 @@ function Workflow({
         </summary>
         <Evidence kind={w.kind} id={w.source_id} token={session.token} />
       </details>
-      {!data.current && (
+      {!showcase && !data.current && (
         <p className="notice">
           {label(w.reason || "Source changed or no longer eligible")}. Execution
           is blocked.
@@ -192,7 +195,7 @@ function Workflow({
       )}
       {w.status === "pending" && (!admin || !independent) && (
         <p className="notice">
-          An independent administrator must review this request.
+          {showcase ? "Read-only sample. Decisions are disabled." : "An independent administrator must review this request."}
         </p>
       )}
       {confirm ? (
@@ -233,7 +236,7 @@ function Workflow({
               </button>
             </>
           )}
-          {w.status === "approved" && (
+          {!showcase && w.status === "approved" && (
             <button className="primary" onClick={() => setConfirm("resume")}>
               Resume workflow
               <ArrowRight />
@@ -412,7 +415,7 @@ export function Detail({
             ) : (
               <>
                 <Evidence kind={panel.type} id={Number(row.id)} token={token} />
-                <div className="actions">
+                {(row.run || session.config.mode !== "showcase") && <div className="actions">
                   <button
                     className="primary"
                     onClick={() =>
@@ -432,7 +435,7 @@ export function Detail({
                     {row.run ? "Review workflow" : "Start or open workflow"}
                     <ArrowRight />
                   </button>
-                </div>
+                </div>}
               </>
             )}
           </>

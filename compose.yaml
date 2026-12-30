@@ -33,6 +33,7 @@ services:
       retries: 20
   migrate:
     <<: *app
+    healthcheck: {disable: true}
     command: alembic upgrade head
     depends_on:
       db:
@@ -46,6 +47,7 @@ services:
     ports: ["127.0.0.1:8000:8000"]
   worker:
     <<: *app
+    healthcheck: {disable: true}
     command: python -m backend.jobs
     restart: "on-failure:3"
 volumes:

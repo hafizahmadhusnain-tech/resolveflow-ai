@@ -3,7 +3,7 @@ from secrets import compare_digest
 from uuid import UUID
 
 import jwt
-from fastapi import HTTPException, Security
+from fastapi import HTTPException, Request, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .boundary import Window
@@ -26,6 +26,21 @@ class Auth:
                 self.issuer + "/.well-known/jwks.json", timeout=4
             )
 
+    def viewer(self, request: Request) -> Principal:
+        if self.settings.auth_mode == "showcase":
+            # Only these read projections can use the synthetic cross-domain identity.
+            if (request.method, request.scope["route"].path) in {
+                ("GET", "/dashboard/overview"),
+                ("GET", "/dashboard/policies"),
+                ("POST", "/dashboard/records/{kind}"),
+                ("GET", "/support/drafts/{ticket_id}"),
+                ("GET", "/invoices/{invoice_id}/reports"),
+                ("GET", "/dashboard/history/{key}"),
+            }:
+                return self._principal("showcase", "viewer")
+            raise HTTPException(403, "Read-only demo")
+        raise HTTPException(403, "Public demo disabled")
+
     def __call__(
         self,
         auth: HTTPAuthorizationCredentials | None = Security(
@@ -35,7 +50,11 @@ class Auth:
         denied = HTTPException(
             401, "Invalid access token", headers={"WWW-Authenticate": "Bearer"}
         )
-        if not auth or len(auth.credentials) > 8192:
+        if (
+            self.settings.auth_mode == "showcase"
+            or not auth
+            or len(auth.credentials) > 8192
+        ):
             raise denied
         token = auth.credentials
         if self.settings.auth_mode == "demo":

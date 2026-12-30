@@ -15,4 +15,24 @@ if not url or not url.startswith("postgresql+psycopg://"):
 with create_engine(url, connect_args={"connect_timeout": 5}).connect() as connection:
     context.configure(connection=connection, target_metadata=Base.metadata)
     with context.begin_transaction():
+        if os.getenv("AUTH_MODE", dotenv_values(".env").get("AUTH_MODE")) == "showcase":
+            connection.exec_driver_sql("SET LOCAL lock_timeout = '10s'")
+            connection.exec_driver_sql("SELECT pg_advisory_xact_lock(71007)")
+            if connection.exec_driver_sql(
+                "SELECT to_regclass('public.alembic_version')"
+            ).scalar():
+                if (
+                    not connection.exec_driver_sql(
+                        "SELECT to_regclass('public.workspace_binding')"
+                    ).scalar()
+                    or connection.exec_driver_sql(
+                        "SELECT workspace FROM public.workspace_binding WHERE id=1"
+                    ).scalar()
+                    != "showcase"
+                ):
+                    raise ValueError("Showcase requires a fresh dedicated database")
+            elif connection.exec_driver_sql(
+                "SELECT count(*) FROM pg_tables WHERE schemaname='public'"
+            ).scalar():
+                raise ValueError("Showcase requires an empty public schema")
         context.run_migrations()

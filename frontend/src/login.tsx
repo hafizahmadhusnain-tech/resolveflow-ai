@@ -91,8 +91,8 @@ export function Login({
           <div className="tile purple">
             <LockKeyhole />
           </div>
-          <h1>Welcome back</h1>
-          <p>Sign in to your ResolveFlow workspace.</p>
+          <h1>{cfg?.mode === "showcase" ? "ResolveFlow demo" : "Welcome back"}</h1>
+          {cfg?.mode !== "showcase" && <p>Sign in to your ResolveFlow workspace.</p>}
           {!cfg ? (
             <>
               <Feedback error={error} />
@@ -101,6 +101,13 @@ export function Login({
                   Retry
                 </button>
               )}
+            </>
+          ) : cfg.mode === "showcase" ? (
+            <>
+              <p>Explore synthetic support and invoice workflows in read-only mode.</p>
+              <button type="button" className="primary w-full" onClick={() =>
+                enter({ config: cfg, token: "", user: { id: "visitor", role: "viewer" } })
+              }>Explore demo <ArrowRight /></button>
             </>
           ) : (
             <>

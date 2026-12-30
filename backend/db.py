@@ -20,20 +20,34 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from .config import Settings
 
 
-def connect(settings: Settings) -> Engine:
+def connect(settings: Settings, *, bootstrap: bool = False) -> Engine:
+    showcase = settings.auth_mode == "showcase"
     engine = create_engine(
         settings.database_url.get_secret_value(),
         pool_pre_ping=True,
         pool_timeout=4,
+        pool_size=2 if showcase else 5,
+        max_overflow=0 if showcase else 10,
         hide_parameters=True,
         connect_args={
             "connect_timeout": 4,
-            "options": "-c statement_timeout=5000 -c lock_timeout=3000 -c idle_in_transaction_session_timeout=15000",
+            **(
+                {}
+                if showcase
+                else {
+                    "options": "-c statement_timeout=5000 -c lock_timeout=3000 -c idle_in_transaction_session_timeout=15000"
+                }
+            ),
         },
     )
 
     @event.listens_for(engine, "begin")
     def check_workspace(conn: Connection) -> None:
+        if showcase:
+            if not bootstrap:
+                conn.exec_driver_sql("SET TRANSACTION READ ONLY")
+            conn.exec_driver_sql("SET LOCAL statement_timeout = 5000")
+            conn.exec_driver_sql("SET LOCAL lock_timeout = 3000")
         if (
             conn.scalar(
                 text("SELECT workspace FROM public.workspace_binding WHERE id=1")

@@ -1,10 +1,11 @@
+import os
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg import Error as DriverError
 from sqlalchemy import select, text
@@ -27,7 +28,8 @@ from .support.models import Customer, Draft, Order, Policy
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
-    auth = Auth(settings)
+    provider = Auth(settings)
+    auth = provider.viewer if settings.auth_mode == "showcase" else provider
     engine = connect(settings)
 
     @asynccontextmanager
@@ -35,7 +37,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         engine.dispose()
 
-    app = FastAPI(title="ResolveFlow AI", lifespan=lifespan)
+    app = FastAPI(
+        title="ResolveFlow AI",
+        lifespan=lifespan,
+        openapi_url=None if settings.auth_mode == "showcase" else "/openapi.json",
+    )
+
+    @app.get("/", include_in_schema=False)
+    def home() -> RedirectResponse:
+        return RedirectResponse("/app/")
+
     app.add_middleware(Boundary, settings=settings)
 
     @app.exception_handler(RequestValidationError)
@@ -52,6 +63,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request: Request, exc: SQLAlchemyError | DriverError
     ) -> JSONResponse:
         return JSONResponse({"detail": "Database unavailable"}, 503)
+
+    if settings.auth_mode == "showcase":
+
+        @app.get("/health/release")
+        def release() -> dict[str, str]:
+            return {"commit": os.getenv("RENDER_GIT_COMMIT", "local")}
 
     @app.get("/health/live")
     def live() -> dict[str, str]:

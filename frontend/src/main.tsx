@@ -77,6 +77,7 @@ function Workspace({
     token,
     version,
   );
+  const showcase = config.mode === "showcase";
   const demo = config.mode === "demo";
   function navigate(next: Page, status = "") {
     if (location.hash !== "#" + next) history.pushState(null, "", "#" + next);
@@ -155,7 +156,7 @@ function Workspace({
             <Layers />
           </div>
           <div>
-            <strong>{demo ? "Demo workspace" : "Operations"}</strong>
+            <strong>{demo || showcase ? "Demo workspace" : "Operations"}</strong>
             <small>{label(user.role)} access</small>
           </div>
         </div>
@@ -207,10 +208,10 @@ function Workspace({
               <Command /> K
             </kbd>
           </button>
-          {demo && (
+          {(demo || showcase) && (
             <div className="demo">
               <FlaskConical />
-              Demo
+              {showcase ? "Read-only demo" : "Demo"}
             </div>
           )}
           <button
@@ -238,7 +239,7 @@ function Workspace({
                   Review queue{pending > 0 ? " (" + pending + ")" : ""}
                 </button>
               )}
-              {page === "invoice" && (
+              {!showcase && page === "invoice" && (
                 <button
                   className="primary"
                   onClick={() => show({ type: "upload" })}

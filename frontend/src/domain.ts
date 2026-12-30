@@ -1,10 +1,10 @@
-export type Role = "admin" | "finance" | "support";
+export type Role = "admin" | "finance" | "support" | "viewer";
 export type Page =
   "overview" | "support" | "invoice" | "approval" | "knowledge" | "audit";
 export type Kind = Exclude<Page, "overview" | "knowledge">;
 export type User = { role: Role; id: string };
 export type Config = {
-  mode: "demo" | "supabase";
+  mode: "demo" | "supabase" | "showcase";
   origin: string | null;
   publishable: string | null;
 };

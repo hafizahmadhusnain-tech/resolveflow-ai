@@ -66,8 +66,10 @@ def router(settings: Settings, auth: Callable, session: Callable) -> APIRouter:
 
     @api.get("/drafts/{ticket_id}")
     def draft(
-        ticket_id: int, user: Principal = Depends(agent), db: Session = Depends(session)
+        ticket_id: int, user: Principal = Depends(auth), db: Session = Depends(session)
     ) -> Result:
+        if user.role != "viewer":
+            agent(user)
         record = db.scalar(select(Draft).where(Draft.ticket_id == ticket_id))
         if record is None:
             raise HTTPException(404, "Draft not found")
