@@ -12,6 +12,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from . import __version__
 from .auth import Auth, Principal
 from .boundary import Boundary
 from .config import Settings
@@ -39,6 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="ResolveFlow AI",
+        version=__version__,
         lifespan=lifespan,
         openapi_url=None if settings.auth_mode == "showcase" else "/openapi.json",
     )

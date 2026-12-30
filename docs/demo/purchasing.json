@@ -1,0 +1,41 @@
+{
+  "suppliers": [
+    {
+      "code": "PACK-42",
+      "name": "Example Packaging",
+      "active": true
+    }
+  ],
+  "orders": [
+    {
+      "number": "PO-7246",
+      "supplier": "PACK-42",
+      "currency": "USD",
+      "tax_rate": "5.00",
+      "state": "open",
+      "items": [
+        {
+          "sku": "BOX-24",
+          "quantity": 10,
+          "unit_price": "12.00"
+        }
+      ]
+    }
+  ],
+  "receipts": [
+    {
+      "number": "GR-101",
+      "po": "PO-7246",
+      "accepted": {
+        "BOX-24": 6
+      }
+    },
+    {
+      "number": "GR-102",
+      "po": "PO-7246",
+      "accepted": {
+        "BOX-24": 4
+      }
+    }
+  ]
+}

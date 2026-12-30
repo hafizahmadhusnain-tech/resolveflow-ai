@@ -1,0 +1,18 @@
+{
+  "release": "1.0.0",
+  "date": "2026-12-30",
+  "pytest_passed": 87,
+  "pytest_skipped": 0,
+  "passed_by_module": {
+    "tests.test_backend": 16,
+    "tests.test_browser": 2,
+    "tests.test_dashboard": 3,
+    "tests.test_deployment": 5,
+    "tests.test_evaluations": 13,
+    "tests.test_invoicing": 14,
+    "tests.test_orchestration": 6,
+    "tests.test_release": 2,
+    "tests.test_security": 10,
+    "tests.test_support": 16
+  }
+}
