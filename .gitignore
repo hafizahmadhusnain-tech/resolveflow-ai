@@ -1,0 +1,10 @@
+venv/
+.venv/
+.env*
+!.env.example
+.pgtest/
+__pycache__/
+*.py[cod]
+.*_cache/
+.coverage
+*.log

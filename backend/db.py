@@ -1,0 +1,78 @@
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Engine,
+    ForeignKey,
+    Numeric,
+    UniqueConstraint,
+    create_engine,
+    func,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from .config import Settings
+
+
+def connect(settings: Settings) -> Engine:
+    return create_engine(
+        settings.database_url.get_secret_value(),
+        pool_pre_ping=True,
+        pool_timeout=4,
+        hide_parameters=True,
+        connect_args={
+            "connect_timeout": 4,
+            "options": "-c statement_timeout=5000 -c lock_timeout=3000",
+        },
+    )
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Ticket(Base):
+    __tablename__ = "tickets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer: Mapped[str]
+    subject: Mapped[str]
+
+
+class Invoice(Base):
+    __tablename__ = "invoices"
+    __table_args__ = (CheckConstraint("amount > 0 AND length(currency)=3"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    supplier: Mapped[str]
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str]
+
+
+class Job(Base):
+    __tablename__ = "jobs"
+    __table_args__ = (
+        UniqueConstraint("owner", "request_key"),
+        CheckConstraint(
+            "status in ('queued','done','failed') AND attempts BETWEEN 0 AND 3"
+        ),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner: Mapped[str]
+    request_key: Mapped[str]
+    status: Mapped[str] = mapped_column(default="queued")
+    attempts: Mapped[int] = mapped_column(default=0)
+    available: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    result: Mapped[str | None]
+
+
+class Event(Base):
+    __tablename__ = "job_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"))
+    action: Mapped[str]
+    created: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

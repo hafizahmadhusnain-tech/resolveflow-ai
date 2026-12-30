@@ -1,0 +1,39 @@
+x-app: &app
+  build: .
+  environment:
+    DATABASE_URL: postgresql+psycopg://resolveflow:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db/resolveflow
+    AUTH_MODE: ${AUTH_MODE:-supabase}
+    DEMO_TOKEN: ${DEMO_TOKEN:-}
+    SUPABASE_URL: ${SUPABASE_URL:-}
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: resolveflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "resolveflow"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  migrate:
+    <<: *app
+    command: alembic upgrade head
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    <<: *app
+    ports: ["127.0.0.1:8000:8000"]
+  worker:
+    <<: *app
+    command: python -m backend.jobs
+    restart: "on-failure:3"
+volumes:
+  data:
