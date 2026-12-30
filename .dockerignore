@@ -1,6 +1,8 @@
 **
 !backend/
 !backend/*.py
+!backend/orchestration/
+!backend/orchestration/*.py
 !backend/invoicing/
 !backend/invoicing/*.py
 !backend/support/

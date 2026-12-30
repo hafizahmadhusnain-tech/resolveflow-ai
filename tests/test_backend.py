@@ -1,7 +1,5 @@
-import os
 import secrets
 import time
-from collections.abc import Iterator
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -11,8 +9,7 @@ from alembic import command
 from alembic.config import Config
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, select
-from sqlalchemy.engine import make_url
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -104,31 +101,12 @@ def test_jwt(role: str, path: str, code: int, override: dict) -> None:
         )
 
 
-@pytest.fixture
-def database(monkeypatch: pytest.MonkeyPatch) -> "Iterator[Settings]":
-    if not os.getenv("TEST_DATABASE_URL"):
-        pytest.skip("Set TEST_DATABASE_URL to enable PostgreSQL integration")
-    url = make_url(os.environ["TEST_DATABASE_URL"])
-    name = "rf_test_" + uuid4().hex
-    root = create_engine(url, isolation_level="AUTOCOMMIT")
-    with root.connect() as conn:
-        conn.exec_driver_sql(f"CREATE DATABASE {name}")
-        try:
-            settings = demo(
-                url.set(database=name).render_as_string(hide_password=False)
-            )
-            monkeypatch.setenv("DATABASE_URL", settings.database_url.get_secret_value())
-            yield settings
-        finally:
-            conn.exec_driver_sql(f"DROP DATABASE {name} WITH (FORCE)")
-    root.dispose()
-
-
 def test_database(database: Settings) -> None:
     config = Config("alembic.ini")
     engine = connect(database)
     with TestClient(
-        create_app(database), headers={"Authorization": "Bearer " + TOKEN}
+        create_app(database),
+        headers={"Authorization": "Bearer " + database.demo_token.get_secret_value()},
     ) as client:
         assert client.get("/health/ready").status_code == 503
         command.upgrade(config, "head")
@@ -202,7 +180,8 @@ def test_support_workflow(database: Settings) -> None:
                 batch.records[0].email = "buyer@example.test"
                 provision(db, batch)
     with TestClient(
-        create_app(database), headers={"Authorization": "Bearer " + TOKEN}
+        create_app(database),
+        headers={"Authorization": "Bearer " + database.demo_token.get_secret_value()},
     ) as client:
         assert client.post("/support/gmail/id").status_code == 503
         response = client.post("/support/demo")
@@ -278,7 +257,9 @@ def test_invoice_api(database: Settings) -> None:
     headers = {"Content-Type": "application/pdf"}
     with TestClient(app) as client:
         assert client.post(endpoint, content=raw, headers=headers).status_code == 401
-        client.headers["Authorization"] = "Bearer " + TOKEN
+        client.headers["Authorization"] = (
+            "Bearer " + database.demo_token.get_secret_value()
+        )
         assert client.post(endpoint, content=b"bad", headers=headers).status_code == 422
         assert (
             client.post(endpoint, content=b"%PDF-no", headers=headers).status_code

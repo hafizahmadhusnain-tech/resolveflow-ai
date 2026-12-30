@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
+from psycopg import Error as DriverError
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -13,6 +14,8 @@ from .db import Event, Invoice, Job, Ticket, connect
 from .invoicing.api import router as invoice_router
 from .invoicing.models import GoodsReceipt, PurchaseOrder, Supplier, Verification
 from .jobs import enqueue
+from .orchestration.api import router as workflow_router
+from .orchestration.models import Action, Audit, Run
 from .support.api import router
 from .support.models import Customer, Draft, Order, Policy
 
@@ -33,8 +36,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with Session(engine, expire_on_commit=False) as db:
             yield db
 
+    @app.exception_handler(DriverError)
     @app.exception_handler(SQLAlchemyError)
-    async def unavailable(request: Request, exc: SQLAlchemyError) -> JSONResponse:
+    async def unavailable(
+        request: Request, exc: SQLAlchemyError | DriverError
+    ) -> JSONResponse:
         return JSONResponse({"detail": "Database unavailable"}, 503)
 
     @app.get("/health/live")
@@ -43,8 +49,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health/ready")
     def ready(db: Session = Depends(session)) -> dict[str, str]:
-        if db.scalar(text("SELECT version_num FROM alembic_version")) != "0003":
+        if db.scalar(text("SELECT version_num FROM alembic_version")) != "0004":
             raise HTTPException(503, "Migration required")
+        db.execute(
+            text(
+                "SELECT 1 FROM rf_graph.checkpoints, rf_graph.checkpoint_blobs, rf_graph.checkpoint_writes LIMIT 0"
+            )
+        )
         for table in (
             Ticket,
             Invoice,
@@ -58,6 +69,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             PurchaseOrder,
             GoodsReceipt,
             Verification,
+            Run,
+            Action,
+            Audit,
         ):
             db.execute(select(table).limit(0))
         return {"status": "ready"}
@@ -121,4 +135,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(router(settings, auth, session))
     app.include_router(invoice_router(auth, session))
+    app.include_router(workflow_router(auth, session, settings.auth_mode == "demo"))
     return app
