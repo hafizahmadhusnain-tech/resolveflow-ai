@@ -12,7 +12,9 @@ try {
   const button = (name) => page.getByRole("button", { name, exact: true });
   await page.goto("/", {timeout: 90000});
   await button("Explore demo").click();
-  await expect(page.getByText("Workflow activity")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Workflow activity", exact: true }),
+  ).toBeVisible();
   await button("Smart inbox").click();
   await expect(button("Import sample")).toHaveCount(0);
   await page.getByText("Refund request ORD-1001", {exact:true}).first().click();
