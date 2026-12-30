@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     database_url: SecretStr
     auth_mode: Literal["demo", "supabase"] = "supabase"
     demo_token: SecretStr | None = None
+    gmail_access_token: SecretStr | None = None
     supabase_url: AnyHttpUrl | None = None
 
     @model_validator(mode="after")

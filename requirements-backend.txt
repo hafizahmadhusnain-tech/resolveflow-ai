@@ -7,3 +7,5 @@ SQLAlchemy==2.1.10
 psycopg[binary]==3.3.11
 alembic==1.20.1
 PyJWT[crypto]==2.15.1
+pgvector==0.5.1
+httpx==0.28.1

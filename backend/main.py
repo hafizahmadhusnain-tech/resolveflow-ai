@@ -11,6 +11,8 @@ from .auth import Auth, Principal
 from .config import Settings
 from .db import Event, Invoice, Job, Ticket, connect
 from .jobs import enqueue
+from .support.api import router
+from .support.models import Customer, Draft, Order, Policy
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -39,9 +41,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health/ready")
     def ready(db: Session = Depends(session)) -> dict[str, str]:
-        if db.scalar(text("SELECT version_num FROM alembic_version")) != "0001":
+        if db.scalar(text("SELECT version_num FROM alembic_version")) != "0002":
             raise HTTPException(503, "Migration required")
-        for table in (Ticket, Invoice, Job, Event):
+        for table in (Ticket, Invoice, Job, Event, Customer, Order, Policy, Draft):
             db.execute(select(table).limit(0))
         return {"status": "ready"}
 
@@ -102,4 +104,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "attempts": job.attempts,
         }
 
+    app.include_router(router(settings, auth, session))
     return app

@@ -1,6 +1,6 @@
 x-app: &app
   build: .
-  environment:
+  environment: &app_env
     DATABASE_URL: postgresql+psycopg://resolveflow:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db/resolveflow
     AUTH_MODE: ${AUTH_MODE:-supabase}
     DEMO_TOKEN: ${DEMO_TOKEN:-}
@@ -11,7 +11,7 @@ x-app: &app
 
 services:
   db:
-    image: postgres:16
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: resolveflow
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
@@ -30,6 +30,9 @@ services:
         condition: service_healthy
   api:
     <<: *app
+    environment:
+      <<: *app_env
+      GMAIL_ACCESS_TOKEN: ${GMAIL_ACCESS_TOKEN:-}
     ports: ["127.0.0.1:8000:8000"]
   worker:
     <<: *app

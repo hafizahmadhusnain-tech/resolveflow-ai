@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy.dialects.postgresql import insert
@@ -5,9 +6,25 @@ from sqlalchemy.orm import Session
 
 from .config import Settings
 from .db import Invoice, Ticket, connect
+from .support.models import Customer, Order
+from .support.provision import index_catalog
 
 
 def seed(db: Session) -> None:
+    email = "buyer@example.test"
+    db.execute(
+        insert(Customer).values(email=email, verified=True).on_conflict_do_nothing()
+    )
+    db.execute(
+        insert(Order)
+        .values(
+            reference="ORD-1001",
+            email=email,
+            delivered=datetime.now(UTC).date() - timedelta(days=5),
+        )
+        .on_conflict_do_nothing()
+    )
+    index_catalog(db)
     db.execute(
         insert(Ticket)
         .values(id=-1, customer="Sample Bakery", subject="Where is my order?")
